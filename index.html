@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TIPE 2026 - Optimisation PZT</title>
+    
+    <!-- React & ReactDOM (Versions fixées pour stabilité) -->
+    <script crossorigin src="https://unpkg.com/react@18.2.0/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js"></script>
+    
+    <!-- Prop-types (Souvent requis par Recharts en mode UMD) -->
+    <script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+    
+    <!-- Recharts (Version fixée compatible) -->
+    <script src="https://unpkg.com/recharts@2.12.0/umd/Recharts.js"></script>
+    
+    <!-- Babel pour compiler le JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        /* Ajout de quelques animations personnalisées */
+        @keyframes fade-in {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fade-in 1s ease-out forwards;
+        }
+        
+        /* Pattern de grille pour le fond */
+        .bg-grid-pattern {
+            background-image: linear-gradient(to right, #1e293b 1px, transparent 1px),
+                              linear-gradient(to bottom, #1e293b 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-50 font-sans selection:bg-blue-500 selection:text-white">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        // On s'assure que Recharts est bien chargé avant de déstructurer
+        const { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, Label } = window.Recharts || {};
+
+        // --- Composants d'icônes SVG (remplacement de Lucide-React pour version standalone) ---
+        const Icon = ({ path, size = 24, className = "", fill = "none" }) => (
+            <svg 
+                xmlns="http://www.w3.org/2000/svg" 
+                width={size} 
+                height={size} 
+                viewBox="0 0 24 24" 
+                fill={fill} 
+                stroke="currentColor" 
+                strokeWidth="2" 
+                strokeLinecap="round" 
+                strokeLinejoin="round" 
+                className={className}
+            >
+                {path}
+            </svg>
+        );
+
+        const Zap = (props) => <Icon {...props} path={<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />} />;
+        const Activity = (props) => <Icon {...props} path={<polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />} />;
+        const Layers = (props) => <Icon {...props} path={<><polygon points="12 2 2 7 12 12 22 7 12 2" /><polyline points="2 17 12 22 22 17" /><polyline points="2 12 12 17 22 12" /></>} />;
+        const Cpu = (props) => <Icon {...props} path={<><rect x="4" y="4" width="16" height="16" rx="2" ry="2" /><rect x="9" y="9" width="6" height="6" /><line x1="9" y1="1" x2="9" y2="4" /><line x1="15" y1="1" x2="15" y2="4" /><line x1="9" y1="20" x2="9" y2="23" /><line x1="15" y1="20" x2="15" y2="23" /><line x1="20" y1="9" x2="23" y2="9" /><line x1="20" y1="14" x2="23" y2="14" /><line x1="1" y1="9" x2="4" y2="9" /><line x1="1" y1="14" x2="4" y2="14" /></>} />;
+        const Footprints = (props) => <Icon {...props} path={<><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 11 3.8 11 8c0 1.25-.5 2-1.25 2H4.12s0 .05 0 .06c0 2.49 1.51 4.02 4 4.02 3 0 5-2 5-5 0-2.15-1.5-4-4-4" /><path d="M15 2v2.38C15 6.5 16.03 7.5 16 10c-.03 2.72-1.49 6-4.5 6C9.63 16 8 14.2 8 10c0-1.25.5-2 1.25-2h5.63s0-.05 0-.06c0-2.49-1.51-4.02-4-4.02-3 0-5 2-5 5 0 2.15 1.5 4 4 4" /></>} />;
+        const Lightbulb = (props) => <Icon {...props} path={<><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-1 1.5-2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /><path d="M9 18h6" /><path d="M10 22h4" /></>} />;
+        const ArrowRight = (props) => <Icon {...props} path={<><line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" /></>} />;
+        const TrendingUp = (props) => <Icon {...props} path={<><polyline points="23 6 13.5 15.5 8.5 10.5 1 18" /><polyline points="17 6 23 6 23 12" /></>} />;
+        const BookOpen = (props) => <Icon {...props} path={<><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" /><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" /></>} />;
+        const MenuIcon = (props) => <Icon {...props} path={<><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="18" x2="20" y2="18" /></>} />;
+        const XIcon = (props) => <Icon {...props} path={<><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></>} />;
+        const Database = (props) => <Icon {...props} path={<><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" /><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" /></>} />;
+        const Search = (props) => <Icon {...props} path={<><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></>} />;
+
+        // --- Données simulées pour le graphique d'optimisation ---
+        const optimizationData = Array.from({ length: 21 }, (_, i) => {
+            const resistance = i * 10; // kOhm
+            // Simulation d'une courbe de puissance avec un pic (Théorème de transfert de puissance maximale)
+            const power = resistance === 0 ? 0 : (5000 * resistance) / Math.pow((resistance + 80), 2); 
+            return {
+                resistance: resistance,
+                power: power * 100 // Scale for visibility
+            };
+        });
+
+        const TipePZT = () => {
+            const [activeSection, setActiveSection] = useState('accueil');
+            const [isMenuOpen, setIsMenuOpen] = useState(false);
+            const [steps, setSteps] = useState(50);
+            
+            // Calcul pour le simulateur LED
+            const ledDuration = (steps * 0.3).toFixed(1);
+
+            const scrollToSection = (id) => {
+                const element = document.getElementById(id);
+                if (element) {
+                    element.scrollIntoView({ behavior: 'smooth' });
+                    setActiveSection(id);
+                    setIsMenuOpen(false);
+                }
+            };
+
+            const NavLink = ({ id, label }) => (
+                <button 
+                    onClick={() => scrollToSection(id)}
+                    className={`text-sm font-medium transition-colors hover:text-blue-400 ${
+                        activeSection === id ? 'text-blue-400' : 'text-slate-300'
+                    }`}
+                >
+                    {label}
+                </button>
+            );
+            
+            // Fallback si Recharts n'est pas chargé correctement
+            if (!LineChart) {
+                return (
+                    <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center p-4 text-center">
+                        <div>
+                            <h1 className="text-xl font-bold mb-2">Erreur de chargement des bibliothèques</h1>
+                            <p>Veuillez vérifier votre connexion internet pour charger React et Recharts.</p>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="min-h-screen">
+                    {/* --- Navigation --- */}
+                    <nav className="fixed top-0 w-full bg-slate-900/90 backdrop-blur-md border-b border-slate-800 z-50">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="flex justify-between items-center h-16">
+                                <div className="flex items-center space-x-2">
+                                    <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center">
+                                        <Zap size={20} className="text-white" />
+                                    </div>
+                                    <span className="font-bold text-xl tracking-tight">TIPE<span className="text-blue-400">2026</span></span>
+                                </div>
+
+                                {/* Desktop Menu */}
+                                <div className="hidden md:flex space-x-8">
+                                    <NavLink id="accueil" label="Accueil" />
+                                    <NavLink id="contexte" label="Contexte" />
+                                    <NavLink id="materiau" label="Le PZT" />
+                                    <NavLink id="modelisation" label="Modélisation" />
+                                    <NavLink id="resultats" label="Résultats" />
+                                </div>
+
+                                {/* Mobile Menu Button */}
+                                <div className="md:hidden">
+                                    <button onClick={() => setIsMenuOpen(!isMenuOpen)} className="text-slate-300">
+                                        {isMenuOpen ? <XIcon size={24} /> : <MenuIcon size={24} />}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Mobile Menu Panel */}
+                        {isMenuOpen && (
+                            <div className="md:hidden bg-slate-800 border-b border-slate-700">
+                                <div className="px-4 pt-2 pb-4 space-y-2 flex flex-col">
+                                    <NavLink id="accueil" label="Accueil" />
+                                    <NavLink id="contexte" label="Contexte" />
+                                    <NavLink id="materiau" label="Le PZT" />
+                                    <NavLink id="modelisation" label="Modélisation" />
+                                    <NavLink id="resultats" label="Résultats" />
+                                </div>
+                            </div>
+                        )}
+                    </nav>
+
+                    {/* --- Hero Section --- */}
+                    <section id="accueil" className="pt-32 pb-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto flex flex-col items-center text-center relative overflow-hidden">
+                        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[600px] bg-blue-500/10 rounded-full blur-[100px] -z-10 pointer-events-none"></div>
+                        
+                        <span className="inline-block py-1 px-3 rounded-full bg-blue-900/30 border border-blue-700/50 text-blue-300 text-sm font-medium mb-6 animate-fade-in">
+                            Abderrahmane Dakouky
+                        </span>
+                        
+                        <h1 className="text-5xl md:text-7xl font-extrabold tracking-tight mb-6 bg-clip-text text-transparent bg-gradient-to-r from-white via-blue-100 to-blue-400">
+                            Optimisation de Sols <br className="hidden md:block" />
+                            Piézoélectriques PZT
+                        </h1>
+                        
+                        <p className="max-w-2xl text-lg text-slate-400 mb-10 leading-relaxed">
+                            Comment transformer l'énergie cinétique des millions de pas quotidiens dans les gares en électricité durable ? Une étude du matériau <span className="text-blue-300 font-semibold">Titanate Zirconate de Plomb</span>.
+                        </p>
+                        
+                        <div className="flex flex-col sm:flex-row gap-4">
+                            <button 
+                                onClick={() => scrollToSection('contexte')}
+                                className="px-8 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-full font-semibold transition-all shadow-lg shadow-blue-500/25 flex items-center justify-center gap-2"
+                            >
+                                Découvrir le projet <ArrowRight size={18} />
+                            </button>
+                            <button 
+                                onClick={() => scrollToSection('modelisation')}
+                                className="px-8 py-3 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 rounded-full font-semibold transition-all"
+                            >
+                                Voir la simulation
+                            </button>
+                        </div>
+                    </section>
+
+                    {/* --- Contexte & Problématique --- */}
+                    <section id="contexte" className="py-20 bg-slate-800/50 border-y border-slate-800">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="grid md:grid-cols-2 gap-12 items-center">
+                                <div>
+                                    <h2 className="text-3xl font-bold mb-6 flex items-center gap-3">
+                                        <Footprints className="text-blue-400" />
+                                        L'Énergie Perdue
+                                    </h2>
+                                    <p className="text-slate-300 mb-4 leading-relaxed">
+                                        Imaginez une grande gare à l'heure de pointe. Des milliers de personnes marchent, courent, piétinent. Chaque pas exerce une force sur le sol, une énergie cinétique colossale qui est, aujourd'hui, <span className="text-red-400 font-semibold">totalement dissipée</span> sous forme de chaleur et de vibrations dans le béton.
+                                    </p>
+                                    <div className="p-6 bg-slate-900/80 rounded-xl border border-slate-700 mt-6">
+                                        <h3 className="text-lg font-semibold text-white mb-2">La Problématique</h3>
+                                        <p className="text-slate-400 italic">
+                                            "Comment récupérer et maximiser l'énergie électrique générée par la marche des piétons grâce à des dalles piézoélectriques optimisées ?"
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="relative h-64 md:h-96 bg-slate-900 rounded-2xl overflow-hidden border border-slate-700 flex items-center justify-center group">
+                                    <div className="absolute inset-0 bg-grid-pattern opacity-20"></div>
+                                    <div className="relative z-10 text-center">
+                                        <Activity size={64} className="text-blue-500 mx-auto mb-4 animate-pulse" />
+                                        <p className="font-mono text-sm text-blue-300">DETECTING KINETIC ENERGY...</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* --- Le Matériau PZT --- */}
+                    <section id="materiau" className="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                        <div className="text-center mb-16">
+                            <h2 className="text-3xl font-bold mb-4">Le Champion : Titanate Zirconate de Plomb</h2>
+                            <p className="text-slate-400 max-w-2xl mx-auto">
+                                Pour convertir une contrainte mécanique en étincelle électrique, il faut le bon candidat.
+                            </p>
+                        </div>
+
+                        <div className="grid md:grid-cols-3 gap-8">
+                            {[
+                                {
+                                    icon: <Layers size={32} />,
+                                    title: "L'Effet Piézoélectrique",
+                                    desc: "Propriété de certains matériaux de se polariser électriquement sous l'action d'une contrainte mécanique. Une pression devient une tension."
+                                },
+                                {
+                                    icon: <Database size={32} />,
+                                    title: "Pourquoi le PZT ?",
+                                    desc: "C'est une céramique avec un coefficient piézoélectrique (d33) extrêmement élevé. C'est le 'moteur' le plus efficace pour ce type de conversion."
+                                },
+                                {
+                                    icon: <TrendingUp size={32} />,
+                                    title: "Le Rendement",
+                                    desc: "Le PZT offre un couplage électromécanique supérieur aux polymères (PVDF) ou au quartz, idéal pour les basses fréquences comme la marche."
+                                }
+                            ].map((item, idx) => (
+                                <div key={idx} className="bg-slate-800 p-8 rounded-2xl border border-slate-700 hover:border-blue-500/50 transition-all hover:shadow-xl hover:shadow-blue-500/10">
+                                    <div className="w-12 h-12 bg-slate-700 rounded-lg flex items-center justify-center text-blue-400 mb-6">
+                                        {item.icon}
+                                    </div>
+                                    <h3 className="text-xl font-bold mb-3">{item.title}</h3>
+                                    <p className="text-slate-400 leading-relaxed text-sm">{item.desc}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+
+                    {/* --- Modélisation & Jumeau Numérique --- */}
+                    <section id="modelisation" className="py-20 bg-slate-800/30 border-t border-slate-800">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="flex flex-col md:flex-row gap-12">
+                                <div className="md:w-1/3">
+                                    <h2 className="text-3xl font-bold mb-6">Le Jumeau Numérique</h2>
+                                    <p className="text-slate-300 mb-6 text-sm leading-relaxed">
+                                        Plutôt que de construire des prototypes coûteux à l'aveugle, nous avons développé un modèle mathématique complet simulant le comportement de la dalle.
+                                    </p>
+                                    
+                                    <div className="space-y-4">
+                                        <div className="flex items-start gap-4 p-4 bg-slate-900 rounded-lg border border-slate-700">
+                                            <Cpu className="text-green-400 mt-1 shrink-0" />
+                                            <div>
+                                                <h4 className="font-bold text-slate-200">Modèle Mécanique</h4>
+                                                <p className="text-xs text-slate-400 mt-1">Simule la déformation de la dalle (effet ressort) et la force de freinage induite par la production électrique.</p>
+                                            </div>
+                                        </div>
+                                        
+                                        <div className="flex items-start gap-4 p-4 bg-slate-900 rounded-lg border border-slate-700">
+                                            <Zap className="text-yellow-400 mt-1 shrink-0" />
+                                            <div>
+                                                <h4 className="font-bold text-slate-200">Modèle Électrique</h4>
+                                                <p className="text-xs text-slate-400 mt-1">Modélise le circuit de récolte (pont de diodes, condensateur) et surtout la charge résistive.</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Interactive Graph Section */}
+                                <div className="md:w-2/3 bg-slate-900 p-6 rounded-2xl border border-slate-700 shadow-2xl">
+                                    <div className="flex justify-between items-center mb-6">
+                                        <h3 className="text-xl font-bold flex items-center gap-2">
+                                            <Search size={20} className="text-blue-400" />
+                                            Recherche du "Sweet Spot"
+                                        </h3>
+                                        <span className="text-xs font-mono text-slate-400 bg-slate-800 px-2 py-1 rounded">fig 1. Puissance vs Résistance</span>
+                                    </div>
+                                    
+                                    <div className="h-64 w-full">
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <LineChart data={optimizationData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
+                                                <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                                                <XAxis 
+                                                    dataKey="resistance" 
+                                                    stroke="#94a3b8" 
+                                                    label={{ value: 'Résistance de Charge (kΩ)', position: 'insideBottomRight', offset: -5, fill: '#94a3b8', fontSize: 12 }} 
+                                                />
+                                                <YAxis 
+                                                    stroke="#94a3b8" 
+                                                    label={{ value: 'Puissance (µW)', angle: -90, position: 'insideLeft', fill: '#94a3b8', fontSize: 12 }}
+                                                />
+                                                <Tooltip 
+                                                    contentStyle={{ backgroundColor: '#1e293b', borderColor: '#475569', color: '#f1f5f9' }}
+                                                    itemStyle={{ color: '#60a5fa' }}
+                                                    formatter={(value) => [`${parseFloat(value).toFixed(2)} µW`, 'Puissance']}
+                                                />
+                                                <ReferenceLine x={80} stroke="#facc15" strokeDasharray="3 3">
+                                                    <Label value="Optimale" position="top" fill="#facc15" fontSize={12} />
+                                                </ReferenceLine>
+                                                <Line 
+                                                    type="monotone" 
+                                                    dataKey="power" 
+                                                    stroke="#3b82f6" 
+                                                    strokeWidth={3} 
+                                                    dot={{ r: 4, fill: '#3b82f6' }}
+                                                    activeDot={{ r: 8, fill: '#facc15' }}
+                                                />
+                                            </LineChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                    <p className="text-sm text-slate-400 mt-4 text-justify">
+                                        <strong>Analyse :</strong> La courbe montre qu'il existe une résistance de charge optimale (ici ~80 kΩ) où l'adaptation d'impédance est réalisée. Si la résistance est trop faible ou trop élevée, la puissance extraite chute drastiquement.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* --- Application Concrète --- */}
+                    <section id="resultats" className="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                        <div className="bg-gradient-to-br from-blue-900 to-slate-900 rounded-3xl p-8 md:p-12 shadow-2xl border border-blue-800/50">
+                            <div className="text-center mb-10">
+                                <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">Le Test de Réalité</h2>
+                                <p className="text-blue-200">Combien de pas faut-il pour allumer une LED pendant 1 minute ?</p>
+                            </div>
+
+                            <div className="grid md:grid-cols-2 gap-12 items-center">
+                                {/* Simulator Controls */}
+                                <div className="space-y-6">
+                                    <div className="bg-slate-900/50 p-6 rounded-xl border border-blue-500/30">
+                                        <label className="block text-sm font-medium text-blue-300 mb-4">
+                                            Simulation du trafic (Nombre de pas)
+                                        </label>
+                                        <input 
+                                            type="range" 
+                                            min="0" 
+                                            max="500" 
+                                            value={steps} 
+                                            onChange={(e) => setSteps(parseInt(e.target.value))}
+                                            className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-500"
+                                        />
+                                        <div className="flex justify-between mt-2 text-white font-mono text-xl">
+                                            <span>0</span>
+                                            <span className="text-blue-400 font-bold">{steps} pas</span>
+                                            <span>500</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="text-slate-300 text-sm">
+                                        <p>
+                                            <strong className="text-white">Interprétation :</strong> Même avec le matériau optimisé, l'énergie d'un seul pas est faible. C'est l'accumulation dans des zones à très haute densité (gares, stades) qui rend le projet viable pour l'alimentation de capteurs IoT ou d'éclairage de sécurité.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                {/* Results Display */}
+                                <div className="flex flex-col items-center justify-center bg-slate-950/50 rounded-xl p-8 border border-slate-800">
+                                    <div className={`relative mb-6 transition-all duration-500 ${steps > 0 ? 'scale-110' : 'scale-100 opacity-50'}`}>
+                                        <Lightbulb 
+                                            size={80} 
+                                            className={`transition-all duration-300 ${steps > 10 ? 'text-yellow-400 drop-shadow-[0_0_30px_rgba(250,204,21,0.6)]' : 'text-slate-600'}`} 
+                                            fill={steps > 10 ? "currentColor" : "none"}
+                                        />
+                                    </div>
+                                    
+                                    <div className="text-center">
+                                        <div className="text-sm text-slate-400 uppercase tracking-widest mb-1">Durée d'éclairage estimée</div>
+                                        <div className="text-5xl font-mono font-bold text-white mb-2">
+                                            {ledDuration} <span className="text-lg text-slate-500">secondes</span>
+                                        </div>
+                                        {parseFloat(ledDuration) >= 60 ? (
+                                            <span className="inline-block bg-green-500/20 text-green-400 text-xs px-2 py-1 rounded border border-green-500/50">
+                                                Objectif atteint ({'>'} 1 min)
+                                            </span>
+                                        ) : (
+                                            <span className="inline-block bg-yellow-500/20 text-yellow-400 text-xs px-2 py-1 rounded border border-yellow-500/50">
+                                                Objectif non atteint
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* --- Footer --- */}
+                    <footer className="bg-slate-950 py-12 border-t border-slate-900">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center md:text-left">
+                            <div className="flex flex-col md:flex-row justify-between items-center">
+                                <div className="mb-6 md:mb-0">
+                                    <span className="font-bold text-2xl text-white tracking-tight">TIPE<span className="text-blue-500">Project</span></span>
+                                    <p className="text-slate-500 text-sm mt-2">Vers la ville intelligente et autonome.</p>
+                                </div>
+                                
+                                <div className="flex gap-8">
+                                    <div className="text-sm text-slate-400">
+                                        <h4 className="font-bold text-slate-200 mb-2 flex items-center gap-2">
+                                            <BookOpen size={16}/> Bibliographie
+                                        </h4>
+                                        <ul className="space-y-1">
+                                            <li>Techniques de l'Ingénieur - Piézoélectricité</li>
+                                            <li>COMSOL Multiphysics Documentation</li>
+                                            <li>IEEE Sensors Journal</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="mt-12 pt-8 border-t border-slate-900 text-center text-slate-600 text-sm">
+                                © 2026 Présentation TIPE - Généré pour démonstration académique.
+                            </div>
+                        </div>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<TipePZT />);
+    </script>
+</body>
+</html>
